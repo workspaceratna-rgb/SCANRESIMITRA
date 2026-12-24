@@ -1,0 +1,1303 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Scan Resi Mitra ke Excel — AI Ekstraksi Resi</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- xlsx-js-style CDN untuk Export Excel (.xlsx) dengan dukungan warna sel & header -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+    <!-- Lucide Icons CDN -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eef2ff',
+                            100: '#e0e7ff',
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                            900: '#312e81',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Kustomisasi scrollbar halus untuk tabel dan daftar */
+        .custom-scrollbar::-webkit-scrollbar {
+            height: 8px;
+            width: 8px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        /* Highlight saat drag & drop */
+        .dropzone-active {
+            border-color: #4f46e5 !important;
+            background-color: #eef2ff !important;
+            transform: scale(1.01);
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- Toast / Notification Container (Pengganti alert) -->
+    <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- Header & Brand -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-blue-200 shrink-0">
+                        <i data-lucide="scan-line" class="w-6 h-6"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h1 class="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">Scan Resi Mitra</h1>
+                            <span class="text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">AI Powered</span>
+                        </div>
+                        <p class="text-xs sm:text-sm text-slate-500">
+                            Ekstraksi otomatis resi PDF/PNG/JPG ke format 7 kolom Excel lengkap dengan warna kuning multi-produk.
+                        </p>
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                    <button
+                        id="btn-load-sample"
+                        type="button"
+                        class="text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-3 py-1.5 rounded-lg transition flex items-center gap-1.5"
+                    >
+                        <i data-lucide="flask-conical" class="w-3.5 h-3.5"></i>
+                        <span>Muat Data Contoh (Try On)</span>
+                    </button>
+                    <div class="flex items-center gap-1.5 text-xs text-slate-500 bg-slate-100 px-3 py-1.5 rounded-lg">
+                        <i data-lucide="shield-check" class="w-4 h-4 text-emerald-600"></i>
+                        <span>Gemini AI</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+
+        <!-- Grid Atas: Ringkasan Aturan Parsing & Area Upload -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+            <!-- Panel 1: Ringkasan 7 Kolom Baku & Aturan -->
+            <section class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between mb-3">
+                        <div class="flex items-center gap-2">
+                            <div class="p-1.5 bg-blue-50 text-blue-600 rounded-lg">
+                                <i data-lucide="list-checks" class="w-4 h-4"></i>
+                            </div>
+                            <h2 class="font-semibold text-slate-900 text-base">7 Kolom Baku &amp; Aturan Scan</h2>
+                        </div>
+                        <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+                            Terkunci
+                        </span>
+                    </div>
+                    <p class="text-xs text-slate-500 mb-3">
+                        Struktur tabel dan file Excel (`.xlsx`) otomatis mengikuti format baku Anda:
+                    </p>
+
+                    <!-- Daftar 7 Kolom Baku -->
+                    <div id="columns-list" class="flex flex-wrap gap-1.5 mb-4">
+                        <!-- Diisi oleh JavaScript -->
+                    </div>
+
+                    <!-- Input API Key Opsional (khusus saat file dibuka lokal dari Desktop / luar Preview) -->
+                    <div class="mb-3 p-3 rounded-xl bg-amber-50/70 border border-amber-200/80">
+                        <label for="custom-api-key" class="block text-[11px] font-semibold text-amber-900 mb-1">
+                            Gemini API Key <span class="font-normal text-amber-700">(Opsional — hanya isi jika file dibuka dari Desktop &amp; muncul HTTP 403)</span>
+                        </label>
+                        <div class="flex items-center gap-2">
+                            <input
+                                type="password"
+                                id="custom-api-key"
+                                placeholder="Tempel API Key (AIza...) jika dijalankan offline/Desktop"
+                                class="flex-1 px-2.5 py-1.5 text-xs bg-white border border-amber-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
+                            >
+                        </div>
+                    </div>
+
+                    <!-- Info Aturan Penting -->
+                    <div class="space-y-2.5 text-xs text-slate-600 bg-slate-50 rounded-xl p-3.5 border border-slate-200">
+                        <div class="flex items-start gap-2">
+                            <i data-lucide="file-signature" class="w-4 h-4 text-blue-600 shrink-0 mt-0.5"></i>
+                            <p><strong>Nama File:</strong> <code class="bg-white px-1 py-0.5 rounded border border-slate-200 text-[11px]">RESI NAQONI 21.12.26-04.pdf</code> otomatis mengisi <strong>MITRA</strong> (<code class="text-blue-700">NAQONI</code>) &amp; <strong>TANGGAL</strong> (<code class="text-blue-700">21/12/2026</code>).</p>
+                        </div>
+                        <div class="flex items-start gap-2">
+                            <i data-lucide="calculator" class="w-4 h-4 text-indigo-600 shrink-0 mt-0.5"></i>
+                            <p><strong>Produk &amp; Jumlah:</strong> Ambil dari <em>Seller SKU/SKU</em>. Contoh: <code class="text-indigo-700">HRB1</code> &times; Qty <code class="text-indigo-700">1</code> &rarr; <strong>HRB</strong> | <strong>1</strong>. <code class="text-indigo-700">PRIMA4</code> &times; Qty <code class="text-indigo-700">1</code> &rarr; <strong>PRIMA</strong> | <strong>4</strong>. Tanpa angka (<code class="text-indigo-700">HRB</code>) dianggap pengali 1.</p>
+                        </div>
+                        <div class="flex items-start gap-2">
+                            <span class="w-4 h-4 rounded bg-yellow-200 border border-yellow-400 shrink-0 mt-0.5 inline-block"></span>
+                            <p><strong>Multi-Produk:</strong> Jika 1 nomor <strong>RESI</strong> memiliki &gt;1 produk, otomatis dipecah jadi baris terpisah &amp; disorot <strong class="bg-yellow-100 px-1 rounded text-yellow-900">kuning</strong> di web maupun Excel.</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Panel 2: Area Upload File (Drag & Drop) -->
+            <section class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between mb-3">
+                        <div class="flex items-center gap-2">
+                            <div class="p-1.5 bg-blue-50 text-blue-600 rounded-lg">
+                                <i data-lucide="upload-cloud" class="w-4 h-4"></i>
+                            </div>
+                            <h2 class="font-semibold text-slate-900 text-base">Upload File Resi</h2>
+                        </div>
+                        <span id="file-count-badge" class="text-xs font-medium px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                            0 file dipilih
+                        </span>
+                    </div>
+
+                    <!-- Dropzone -->
+                    <div
+                        id="dropzone"
+                        class="border-2 border-dashed border-slate-300 hover:border-indigo-400 rounded-2xl p-6 sm:p-8 text-center cursor-pointer transition-all bg-slate-50/60 hover:bg-indigo-50/30"
+                    >
+                        <input
+                            type="file"
+                            id="file-input"
+                            multiple
+                            accept="application/pdf,image/png,image/jpeg,image/jpg"
+                            class="hidden"
+                        >
+                        <div class="w-12 h-12 mx-auto mb-3 rounded-2xl bg-indigo-100 text-indigo-600 flex items-center justify-center">
+                            <i data-lucide="file-up" class="w-6 h-6"></i>
+                        </div>
+                        <p class="text-sm font-medium text-slate-700">
+                            Seret & lepas file resi di sini, atau <span class="text-indigo-600 underline decoration-indigo-300 underline-offset-2">klik untuk memilih</span>
+                        </p>
+                        <p class="text-xs text-slate-400 mt-1">
+                            Mendukung banyak file sekaligus (PDF, PNG, JPG/JPEG)
+                        </p>
+                    </div>
+
+                    <!-- Daftar Preview File -->
+                    <div id="file-list-container" class="mt-4 space-y-2 max-h-48 overflow-y-auto custom-scrollbar pr-1 hidden">
+                        <!-- Diisi oleh JavaScript -->
+                    </div>
+                </div>
+
+                <!-- Tombol Aksi Scan -->
+                <div class="mt-5 pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div id="scan-status-text" class="text-xs text-slate-500 flex items-center gap-2">
+                        <i data-lucide="info" class="w-4 h-4 text-slate-400"></i>
+                        <span>Unggah minimal 1 file untuk mulai memindai.</span>
+                    </div>
+                    <button
+                        id="btn-start-scan"
+                        type="button"
+                        disabled
+                        class="w-full sm:w-auto px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-semibold text-sm rounded-xl shadow-sm shadow-indigo-200 transition flex items-center justify-center gap-2"
+                    >
+                        <i data-lucide="sparkles" class="w-4 h-4"></i>
+                        <span>Mulai Scan Resi</span>
+                    </button>
+                </div>
+            </section>
+        </div>
+
+        <!-- Panel 3: Tabel Hasil Ekstraksi (Editable) & Export -->
+        <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <!-- Toolbar Tabel -->
+            <div class="p-5 sm:p-6 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                    <div class="flex items-center gap-2">
+                        <div class="p-1.5 bg-emerald-50 text-emerald-600 rounded-lg">
+                            <i data-lucide="table" class="w-4 h-4"></i>
+                        </div>
+                        <h2 class="font-semibold text-slate-900 text-base sm:text-lg">Hasil Ekstraksi Data Resi</h2>
+                        <span id="row-count-badge" class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">0 baris</span>
+                    </div>
+                    <p class="text-xs text-slate-500 mt-1">
+                        Klik langsung pada sel untuk mengedit. Baris berwarna <span class="bg-yellow-100 text-yellow-900 px-1.5 py-0.5 rounded font-medium border border-yellow-300">kuning</span> menandakan 1 resi dengan lebih dari 1 produk.
+                    </p>
+                </div>
+
+                <!-- Tombol Aksi Tabel & Export -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <button
+                        id="btn-add-row"
+                        type="button"
+                        class="px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition flex items-center gap-1.5"
+                    >
+                        <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                        <span>Baris Manual</span>
+                    </button>
+                    <button
+                        id="btn-reset-table"
+                        type="button"
+                        class="px-3 py-2 text-xs sm:text-sm font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-xl transition flex items-center gap-1.5"
+                    >
+                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        <span>Reset Data</span>
+                    </button>
+                    <div class="h-6 w-px bg-slate-200 hidden sm:block mx-1"></div>
+                    <button
+                        id="btn-export-csv"
+                        type="button"
+                        class="px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-xl transition flex items-center gap-1.5"
+                    >
+                        <i data-lucide="file-spreadsheet" class="w-4 h-4 text-slate-500"></i>
+                        <span>Download CSV</span>
+                    </button>
+                    <button
+                        id="btn-export-xlsx"
+                        type="button"
+                        class="px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-sm shadow-emerald-200 transition flex items-center gap-1.5"
+                    >
+                        <i data-lucide="download" class="w-4 h-4"></i>
+                        <span>Download Excel (Gabungan)</span>
+                    </button>
+                    <button
+                        id="btn-export-separate"
+                        type="button"
+                        class="px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm shadow-indigo-200 transition flex items-center gap-1.5"
+                    >
+                        <i data-lucide="files" class="w-4 h-4"></i>
+                        <span>Download Per File</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Kontainer Tabel Responsif -->
+            <div class="overflow-x-auto custom-scrollbar">
+                <table class="w-full text-left border-collapse min-w-[700px]">
+                    <thead id="table-head" class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase tracking-wider">
+                        <!-- Header kolom diisi JS -->
+                    </thead>
+                    <tbody id="table-body" class="divide-y divide-slate-100 text-sm text-slate-700">
+                        <!-- Baris data diisi JS -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Empty State jika belum ada data -->
+            <div id="table-empty-state" class="py-12 px-4 text-center">
+                <div class="w-14 h-14 mx-auto mb-3 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center">
+                    <i data-lucide="inbox" class="w-7 h-7"></i>
+                </div>
+                <p class="text-sm font-medium text-slate-600">Belum ada data resi yang diekstrak</p>
+                <p class="text-xs text-slate-400 mt-1">Unggah file resi di atas lalu klik <strong>Mulai Scan Resi</strong>, atau tambahkan baris secara manual.</p>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-white border-t border-slate-200 mt-auto py-4">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+            <p>&copy; 2026 Scan Resi Mitra — Aplikasi Ekstraksi Resi Otomatis ke Excel.</p>
+            <p>Didukung oleh Tailwind CSS, SheetJS &amp; Gemini AI.</p>
+        </div>
+    </footer>
+
+    <!-- Modal Konfirmasi Custom (Pengganti confirm()) -->
+    <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-sm w-full p-6 animate-fade-in">
+            <div class="flex items-center gap-3 mb-3">
+                <div class="p-2 rounded-xl bg-rose-100 text-rose-600">
+                    <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+                </div>
+                <h3 id="confirm-title" class="text-base font-bold text-slate-900">Konfirmasi</h3>
+            </div>
+            <p id="confirm-message" class="text-sm text-slate-600 mb-5">Apakah Anda yakin ingin melanjutkan tindakan ini?</p>
+            <div class="flex justify-end gap-2">
+                <button id="confirm-cancel" type="button" class="px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition">Batal</button>
+                <button id="confirm-ok" type="button" class="px-4 py-2 text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-xl transition">Ya, Lanjutkan</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- JavaScript Application Logic -->
+    <script>
+        // ============================================================
+        // KONSTANTA & STATE APLIKASI (7 KOLOM BAKU)
+        // ============================================================
+        const DEFAULT_COLUMNS = [
+            "TANGGAL",
+            "MITRA",
+            "EKSPEDISI",
+            "RESI",
+            "TOKO",
+            "PRODUK",
+            "JUMLAH"
+        ];
+
+        // State utama aplikasi
+        const state = {
+            columns: [...DEFAULT_COLUMNS],
+            files: [], // Array of { id, file, name, size, type, previewUrl, parsedMitra, parsedDate, status, progressText }
+            rows: [],  // Array of objects keyed by DEFAULT_COLUMNS
+            isScanning: false
+        };
+
+        // Konfigurasi Gemini API (apiKey dibiarkan kosong agar diinjeksi runtime)
+        const apiKey = "";
+        const GEMINI_API_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+        function getGeminiApiUrl() {
+            const inputEl = document.getElementById('custom-api-key');
+            const activeKey = (inputEl && inputEl.value.trim()) ? inputEl.value.trim() : apiKey;
+            return `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${activeKey}`;
+        }
+
+        // ============================================================
+        // UTILITAS PARSING NAMA FILE & SKU
+        // ============================================================
+        function parseFileNameInfo(fileName) {
+            // Hapus ekstensi file
+            const baseName = fileName.replace(/\.[^/.]+$/, "").trim();
+            let parsedMitra = "";
+            let parsedDate = "";
+
+            // Cari pola tanggal DD.MM.YY, DD-MM-YY, DD/MM/YY, atau DD.MM.YYYY
+            const dateRegex = /(\d{1,2})[.\-/](\d{1,2})[.\-/](\d{2,4})/;
+            const dateMatch = baseName.match(dateRegex);
+
+            if (dateMatch) {
+                const dd = dateMatch[1].padStart(2, "0");
+                const mm = dateMatch[2].padStart(2, "0");
+                let yyyy = dateMatch[3];
+                if (yyyy.length === 2) {
+                    yyyy = "20" + yyyy;
+                }
+                parsedDate = `${dd}/${mm}/${yyyy}`;
+            }
+
+            // Cari nama MITRA setelah kata "RESI" dan sebelum tanggal
+            const beforeDate = dateMatch ? baseName.slice(0, dateMatch.index) : baseName;
+            const resiMatch = beforeDate.match(/\bRESI\b[\s\-_:]*(.+)/i);
+            if (resiMatch && resiMatch[1]) {
+                parsedMitra = resiMatch[1].replace(/[\-_:]+$/, "").trim().toUpperCase();
+            } else if (beforeDate.trim()) {
+                // Fallback ringan jika tidak diawali kata "RESI"
+                const cleaned = beforeDate.replace(/\bRESI\b/gi, "").replace(/[\-_:]+$/, "").trim();
+                if (cleaned && dateMatch) {
+                    parsedMitra = cleaned.toUpperCase();
+                }
+            }
+
+            return { parsedMitra, parsedDate };
+        }
+
+        function parseSkuAndQty(rawSku, rawQty) {
+            const skuStr = String(rawSku || "").trim().toUpperCase();
+            const qtyNum = parseInt(String(rawQty || "1").replace(/[^\d]/g, ""), 10) || 1;
+
+            if (!skuStr || skuStr === "DEFAULT") {
+                return { product: skuStr === "DEFAULT" ? "" : skuStr, multiplier: 1, totalQty: qtyNum };
+            }
+
+            // Pola: kode huruf diikuti opsional pemisah (-, _, spasi, x/X) lalu angka di akhir
+            // Contoh: HRB1 -> HRB, 1 | PRIMA4 -> PRIMA, 4 | HRB-2 -> HRB, 2 | HRB x2 -> HRB, 2
+            const match = skuStr.match(/^([A-Z]+(?:\s+[A-Z]+)*)[\s\-_]*X?\s*(\d+)$/i);
+            if (match) {
+                const product = match[1].trim();
+                const multiplier = parseInt(match[2], 10) || 1;
+                return {
+                    product,
+                    multiplier,
+                    totalQty: multiplier * qtyNum
+                };
+            }
+
+            // Jika tidak ada angka di belakang (misal "HRB" saja), otomatis pengali 1
+            return {
+                product: skuStr.replace(/[\s\-_]+$/, ""),
+                multiplier: 1,
+                totalQty: qtyNum
+            };
+        }
+
+        function getDuplicateResiSet() {
+            const counts = {};
+            state.rows.forEach(row => {
+                const resi = String(row["RESI"] || "").trim().toUpperCase();
+                if (!resi) return;
+                counts[resi] = (counts[resi] || 0) + 1;
+            });
+            const dupSet = new Set();
+            Object.keys(counts).forEach(resi => {
+                if (counts[resi] > 1) dupSet.add(resi);
+            });
+            return dupSet;
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+
+            const colors = {
+                success: 'bg-emerald-600 text-white border-emerald-700',
+                error: 'bg-rose-600 text-white border-rose-700',
+                warning: 'bg-amber-500 text-white border-amber-600',
+                info: 'bg-slate-800 text-white border-slate-900'
+            };
+
+            const icons = {
+                success: 'check-circle-2',
+                error: 'alert-circle',
+                warning: 'alert-triangle',
+                info: 'info'
+            };
+
+            const toast = document.createElement('div');
+            toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border text-xs sm:text-sm font-medium transition-all duration-300 ${colors[type] || colors.info}`;
+            toast.innerHTML = `
+                <i data-lucide="${icons[type] || icons.info}" class="w-4 h-4 shrink-0"></i>
+                <span class="flex-1">${escapeHtml(message)}</span>
+            `;
+
+            container.appendChild(toast);
+            if (window.lucide) {
+                lucide.createIcons({ root: toast });
+            }
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-[-6px]');
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        function showConfirm(title, message) {
+            return new Promise((resolve) => {
+                const modal = document.getElementById('confirm-modal');
+                document.getElementById('confirm-title').textContent = title;
+                document.getElementById('confirm-message').textContent = message;
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+
+                const btnOk = document.getElementById('confirm-ok');
+                const btnCancel = document.getElementById('confirm-cancel');
+
+                const cleanup = (result) => {
+                    modal.classList.add('hidden');
+                    modal.classList.remove('flex');
+                    btnOk.removeEventListener('click', onOk);
+                    btnCancel.removeEventListener('click', onCancel);
+                    resolve(result);
+                };
+
+                const onOk = () => cleanup(true);
+                const onCancel = () => cleanup(false);
+
+                btnOk.addEventListener('click', onOk);
+                btnCancel.addEventListener('click', onCancel);
+            });
+        }
+
+        function escapeHtml(str) {
+            if (str === null || str === undefined) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function formatFileSize(bytes) {
+            if (bytes === 0) return '0 B';
+            const k = 1024;
+            const sizes = ['B', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+        }
+
+        // ============================================================
+        // RENDER KOLOM DATA (7 KOLOM BAKU)
+        // ============================================================
+        function renderColumns() {
+            const container = document.getElementById('columns-list');
+            container.innerHTML = '';
+
+            state.columns.forEach((col) => {
+                const chip = document.createElement('div');
+                chip.className = 'inline-flex items-center px-3 py-1 rounded-lg bg-[#4F81BD] text-white text-xs font-bold tracking-wide shadow-xs';
+                chip.textContent = col;
+                container.appendChild(chip);
+            });
+        }
+
+        // ============================================================
+        // RENDER DAFTAR FILE UPLOAD
+        // ============================================================
+        function renderFiles() {
+            const container = document.getElementById('file-list-container');
+            const badge = document.getElementById('file-count-badge');
+            const btnScan = document.getElementById('btn-start-scan');
+            const statusText = document.getElementById('scan-status-text');
+
+            badge.textContent = `${state.files.length} file dipilih`;
+
+            if (state.files.length === 0) {
+                container.classList.add('hidden');
+                container.innerHTML = '';
+                btnScan.disabled = true;
+                statusText.innerHTML = `<i data-lucide="info" class="w-4 h-4 text-slate-400"></i><span>Unggah minimal 1 file untuk mulai memindai.</span>`;
+                lucide.createIcons({ root: statusText });
+                return;
+            }
+
+            container.classList.remove('hidden');
+            btnScan.disabled = state.isScanning;
+            container.innerHTML = '';
+
+            state.files.forEach(item => {
+                const isPdf = item.type === 'application/pdf' || item.name.toLowerCase().endsWith('.pdf');
+                const row = document.createElement('div');
+                row.className = 'flex items-center gap-3 p-2.5 rounded-xl border border-slate-200 bg-slate-50/70';
+
+                // Thumbnail / Ikon
+                let thumbHtml = '';
+                if (isPdf) {
+                    thumbHtml = `
+                        <div class="w-11 h-11 rounded-lg bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                            <i data-lucide="file-text" class="w-5 h-5"></i>
+                        </div>
+                    `;
+                } else {
+                    thumbHtml = `
+                        <img src="${item.previewUrl}" alt="${escapeHtml(item.name)}" class="w-11 h-11 rounded-lg object-cover border border-slate-200 shrink-0">
+                    `;
+                }
+
+                // Status badge & progress
+                let statusHtml = '';
+                if (item.status === 'processing') {
+                    statusHtml = `
+                        <div class="flex items-center gap-1.5 text-xs text-indigo-600 font-medium mt-0.5">
+                            <i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i>
+                            <span>Memindai dengan AI...</span>
+                        </div>
+                    `;
+                } else if (item.status === 'done') {
+                    const rowCount = state.rows.filter(r => r._fileId === item.id).length;
+                    statusHtml = `
+                        <div class="flex flex-wrap items-center gap-2 text-xs text-emerald-600 font-medium mt-0.5">
+                            <span class="flex items-center gap-1">
+                                <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>
+                                <span>Berhasil diekstrak (${rowCount} baris)</span>
+                            </span>
+                        </div>
+                    `;
+                } else if (item.status === 'error') {
+                    statusHtml = `
+                        <div class="flex items-center gap-1 text-xs text-rose-600 font-medium mt-0.5">
+                            <i data-lucide="alert-circle" class="w-3.5 h-3.5"></i>
+                            <span>Gagal: ${escapeHtml(item.progressText || 'Coba lagi')}</span>
+                        </div>
+                    `;
+                } else {
+                    statusHtml = `
+                        <div class="text-xs text-slate-500 mt-0.5">
+                            ${formatFileSize(item.size)} &bull; Siap dipindai
+                        </div>
+                    `;
+                }
+
+                row.innerHTML = `
+                    ${thumbHtml}
+                    <div class="min-w-0 flex-1">
+                        <p class="text-sm font-medium text-slate-800 truncate" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</p>
+                        ${statusHtml}
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0">
+                        ${item.status === 'done' ? `
+                        <button
+                            type="button"
+                            data-download-file-id="${item.id}"
+                            class="btn-download-single px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 text-xs font-semibold flex items-center gap-1 transition"
+                            title="Download Excel khusus file ini"
+                        >
+                            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                            <span class="hidden sm:inline">Excel</span>
+                        </button>
+                        ` : ''}
+                        <button
+                            type="button"
+                            data-file-id="${item.id}"
+                            ${state.isScanning ? 'disabled' : ''}
+                            class="btn-remove-file p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-40 transition shrink-0"
+                            title="Hapus file"
+                        >
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                `;
+                container.appendChild(row);
+            });
+
+            lucide.createIcons({ root: container });
+
+            container.querySelectorAll('.btn-download-single').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const id = btn.getAttribute('data-download-file-id');
+                    exportSingleFileToExcel(id);
+                });
+            });
+
+            container.querySelectorAll('.btn-remove-file').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const id = btn.getAttribute('data-file-id');
+                    const target = state.files.find(f => f.id === id);
+                    if (target && target.previewUrl) {
+                        URL.revokeObjectURL(target.previewUrl);
+                    }
+                    state.files = state.files.filter(f => f.id !== id);
+                    renderFiles();
+                });
+            });
+        }
+
+        function addFiles(fileList) {
+            const allowedTypes = ['application/pdf', 'image/png', 'image/jpeg', 'image/jpg'];
+            let addedCount = 0;
+
+            Array.from(fileList).forEach(file => {
+                const isAllowed = allowedTypes.includes(file.type) ||
+                    /\.(pdf|png|jpe?g)$/i.test(file.name);
+
+                if (!isAllowed) {
+                    showToast(`Format tidak didukung: ${file.name}`, 'warning');
+                    return;
+                }
+
+                const previewUrl = file.type.startsWith('image/') ? URL.createObjectURL(file) : null;
+                const { parsedMitra, parsedDate } = parseFileNameInfo(file.name);
+                state.files.push({
+                    id: 'f_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
+                    file,
+                    name: file.name,
+                    size: file.size,
+                    type: file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/png'),
+                    previewUrl,
+                    parsedMitra,
+                    parsedDate,
+                    status: 'idle',
+                    progressText: ''
+                });
+                addedCount++;
+            });
+
+            if (addedCount > 0) {
+                renderFiles();
+                const statusText = document.getElementById('scan-status-text');
+                statusText.innerHTML = `<i data-lucide="check" class="w-4 h-4 text-emerald-500"></i><span>${addedCount} file ditambahkan. Siap untuk di-scan.</span>`;
+                lucide.createIcons({ root: statusText });
+            }
+        }
+
+        // ============================================================
+        // INTEGRASI GEMINI API (EKSTRAKSI DATA RESI)
+        // ============================================================
+        function fileToBase64(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => {
+                    const result = reader.result;
+                    const base64 = result.split(',')[1];
+                    resolve(base64);
+                };
+                reader.onerror = (err) => reject(err);
+                reader.readAsDataURL(file);
+            });
+        }
+
+        async function fetchWithBackoff(url, options, retries = 3, delay = 1000) {
+            for (let i = 0; i < retries; i++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (response.status === 429 && i < retries - 1) {
+                        await new Promise(r => setTimeout(r, delay * Math.pow(2, i)));
+                        continue;
+                    }
+                    return response;
+                } catch (err) {
+                    if (i === retries - 1) throw err;
+                    await new Promise(r => setTimeout(r, delay * Math.pow(2, i)));
+                }
+            }
+        }
+
+        async function extractReceiptDataWithGemini(fileItem) {
+            const base64Data = await fileToBase64(fileItem.file);
+            const mimeType = fileItem.type || 'image/png';
+
+            const prompt = `Anda adalah asisten ekstraksi data resi pengiriman/ekspedisi mitra yang sangat akurat.
+Analisis seluruh dokumen resi ini (gambar atau PDF).
+Untuk setiap resi dan setiap produk di dalam resi tersebut, ekstrak sebagai objek terpisah dalam array JSON.
+Aturan ketat:
+1. "TANGGAL": Ambil tanggal kirim/ship dari resi dalam format DD/MM/YYYY (contoh: 22/12/2026). Kosongkan "" jika tidak ada.
+2. "MITRA": Kosongkan "" jika tidak tertera jelas sebagai nama mitra.
+3. "EKSPEDISI": Nama kurir/ekspedisi (contoh: "J&T Express", "SPX", "JNE", "SiCepat").
+4. "RESI": Nomor resi / tracking number (contoh: "JY2606530587", "SPXID06282969855C").
+5. "TOKO": Nama pengirim / toko pada label pengiriman (contoh: "Abadi Sehat Herbal", "Mister Prima").
+6. "RAW_SKU": Ambil kode dari kolom "Seller SKU". Jika "Seller SKU" kosong atau tidak ada, ambil dari kolom "SKU". (contoh: "HRB1", "PRIMA4", "HRB").
+7. "QTY": Angka kuantitas pada kolom Qty (contoh: "1", "2").
+8. Jika 1 resi memiliki lebih dari 1 produk, buat objek JSON terpisah untuk tiap produk dengan TANGGAL, MITRA, EKSPEDISI, RESI, dan TOKO yang sama.`;
+
+            const payload = {
+                contents: [
+                    {
+                        role: "user",
+                        parts: [
+                            { text: prompt },
+                            {
+                                inlineData: {
+                                    mimeType: mimeType,
+                                    data: base64Data
+                                }
+                            }
+                        ]
+                    }
+                ],
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "ARRAY",
+                        items: {
+                            type: "OBJECT",
+                            properties: {
+                                "TANGGAL": { type: "STRING" },
+                                "MITRA": { type: "STRING" },
+                                "EKSPEDISI": { type: "STRING" },
+                                "RESI": { type: "STRING" },
+                                "TOKO": { type: "STRING" },
+                                "RAW_SKU": { type: "STRING" },
+                                "QTY": { type: "STRING" }
+                            }
+                        }
+                    }
+                }
+            };
+
+            const response = await fetchWithBackoff(getGeminiApiUrl(), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            if (!response.ok) {
+                if (response.status === 403) {
+                    throw new Error('HTTP 403 (Butuh API Key jika dibuka dari Desktop)');
+                }
+                throw new Error(`HTTP ${response.status}`);
+            }
+
+            const result = await response.json();
+            const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (!text) {
+                throw new Error('Respons AI kosong');
+            }
+
+            const parsed = JSON.parse(text);
+            const rawList = Array.isArray(parsed) ? parsed : [parsed];
+
+            // Terapkan prioritas nama file untuk MITRA & TANGGAL serta logika pengali SKU x Qty
+            return rawList.map(item => {
+                const { product, totalQty } = parseSkuAndQty(item.RAW_SKU, item.QTY);
+                return {
+                    "_fileId": fileItem.id,
+                    "_fileName": fileItem.name,
+                    "TANGGAL": fileItem.parsedDate || item.TANGGAL || "",
+                    "MITRA": fileItem.parsedMitra || (item.MITRA || "").toUpperCase(),
+                    "EKSPEDISI": item.EKSPEDISI || "",
+                    "RESI": item.RESI || "",
+                    "TOKO": item.TOKO || "",
+                    "PRODUK": product,
+                    "JUMLAH": String(totalQty)
+                };
+            });
+        }
+
+        async function startScanningAll() {
+            if (state.isScanning) return;
+            if (state.files.length === 0) {
+                showToast('Silakan unggah minimal 1 file resi terlebih dahulu.', 'warning');
+                return;
+            }
+
+            state.isScanning = true;
+            const btnScan = document.getElementById('btn-start-scan');
+            const statusText = document.getElementById('scan-status-text');
+            btnScan.disabled = true;
+            btnScan.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Sedang Memindai...</span>`;
+            if (window.lucide) lucide.createIcons({ root: btnScan });
+
+            let successCount = 0;
+            let errorCount = 0;
+            let totalRowsAdded = 0;
+
+            for (let i = 0; i < state.files.length; i++) {
+                const fileItem = state.files[i];
+                if (fileItem.status === 'done') continue;
+
+                fileItem.status = 'processing';
+                fileItem.progressText = '';
+                renderFiles();
+
+                statusText.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 text-indigo-600 animate-spin"></i><span>Memindai ${i + 1} dari ${state.files.length}: ${escapeHtml(fileItem.name)}</span>`;
+                if (window.lucide) lucide.createIcons({ root: statusText });
+
+                try {
+                    const extractedRows = await extractReceiptDataWithGemini(fileItem);
+                    if (Array.isArray(extractedRows) && extractedRows.length > 0) {
+                        state.rows.push(...extractedRows);
+                        totalRowsAdded += extractedRows.length;
+                        renderTable();
+                    }
+                    fileItem.status = 'done';
+                    successCount++;
+                } catch (err) {
+                    console.error('Error scanning file:', fileItem.name, err);
+                    fileItem.status = 'error';
+                    fileItem.progressText = err?.message || 'Gagal diproses';
+                    errorCount++;
+                }
+
+                renderFiles();
+            }
+
+            state.isScanning = false;
+            btnScan.disabled = state.files.length === 0;
+            btnScan.innerHTML = `<i data-lucide="sparkles" class="w-4 h-4"></i><span>Mulai Scan Resi</span>`;
+            if (window.lucide) lucide.createIcons({ root: btnScan });
+
+            if (successCount > 0) {
+                statusText.innerHTML = `<i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-600"></i><span>Selesai! ${successCount} file berhasil dipindai (+${totalRowsAdded} baris).</span>`;
+                showToast(`Scan selesai! ${totalRowsAdded} baris data ditambahkan.`, 'success');
+            } else if (errorCount > 0) {
+                statusText.innerHTML = `<i data-lucide="alert-circle" class="w-4 h-4 text-rose-600"></i><span>Semua file gagal dipindai (${errorCount} error).</span>`;
+                showToast('Gagal memindai file resi. Silakan coba lagi.', 'error');
+            } else {
+                statusText.innerHTML = `<i data-lucide="info" class="w-4 h-4 text-slate-400"></i><span>Semua file yang diunggah sudah selesai dipindai.</span>`;
+            }
+            if (window.lucide) lucide.createIcons({ root: statusText });
+        }
+
+        // ============================================================
+        // RENDER & EDIT TABEL HASIL
+        // ============================================================
+        function renderTable() {
+            const thead = document.getElementById('table-head');
+            const tbody = document.getElementById('table-body');
+            const emptyState = document.getElementById('table-empty-state');
+            const rowBadge = document.getElementById('row-count-badge');
+
+            const dupResiSet = getDuplicateResiSet();
+            rowBadge.textContent = `${state.rows.length} baris`;
+
+            // Render Header biru seperti contoh Excel
+            let headHtml = `<tr class="bg-[#4F81BD] text-white">
+                <th class="py-3 px-3 text-center w-12 border-r border-blue-400/40">#</th>`;
+            state.columns.forEach(col => {
+                headHtml += `<th class="py-3 px-4 whitespace-nowrap border-r border-blue-400/40 text-center">${escapeHtml(col)}</th>`;
+            });
+            headHtml += `<th class="py-3 px-3 text-center w-16">AKSI</th></tr>`;
+            thead.innerHTML = headHtml;
+
+            // Render Body
+            if (state.rows.length === 0) {
+                tbody.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            tbody.innerHTML = '';
+
+            state.rows.forEach((row, rowIndex) => {
+                const resiKey = String(row["RESI"] || "").trim().toUpperCase();
+                const isMultiProduct = resiKey !== "" && dupResiSet.has(resiKey);
+
+                const tr = document.createElement('tr');
+                tr.className = isMultiProduct
+                    ? 'bg-[#FFF59D] hover:bg-[#FFF176] transition-colors'
+                    : 'hover:bg-blue-50/40 transition-colors bg-white';
+
+                let rowHtml = `<td class="py-2 px-3 text-center text-xs font-medium ${isMultiProduct ? 'text-yellow-900' : 'text-slate-400'} border-r border-slate-200/70">${rowIndex + 1}</td>`;
+
+                state.columns.forEach(col => {
+                    const val = row[col] ?? '';
+                    const isCentered = col === "TANGGAL" || col === "JUMLAH";
+                    rowHtml += `
+                        <td class="p-1 border-r border-slate-200/70">
+                            <input
+                                type="text"
+                                value="${escapeHtml(val)}"
+                                data-row-index="${rowIndex}"
+                                data-col-name="${escapeHtml(col)}"
+                                class="cell-input w-full ${col === 'RESI' || col === 'TOKO' ? 'min-w-[155px]' : 'min-w-[95px]'} ${isCentered ? 'text-center' : ''} px-2 py-1.5 text-sm font-medium bg-transparent border border-transparent hover:border-slate-400/50 focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-lg focus:outline-none transition"
+                                placeholder="-"
+                            >
+                        </td>
+                    `;
+                });
+
+                rowHtml += `
+                    <td class="py-2 px-3 text-center">
+                        <button
+                            type="button"
+                            data-row-index="${rowIndex}"
+                            class="btn-delete-row p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
+                            title="Hapus baris"
+                        >
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </td>
+                `;
+
+                tr.innerHTML = rowHtml;
+                tbody.appendChild(tr);
+            });
+
+            lucide.createIcons({ root: tbody });
+
+            // Inline editing listener
+            tbody.querySelectorAll('.cell-input').forEach(input => {
+                input.addEventListener('input', (e) => {
+                    const rIdx = parseInt(e.target.getAttribute('data-row-index'), 10);
+                    const cName = e.target.getAttribute('data-col-name');
+                    if (state.rows[rIdx]) {
+                        state.rows[rIdx][cName] = e.target.value;
+                    }
+                });
+                // Deteksi ulang warna kuning otomatis saat selesai mengedit kolom RESI
+                input.addEventListener('change', (e) => {
+                    const cName = e.target.getAttribute('data-col-name');
+                    if (cName === 'RESI') {
+                        renderTable();
+                    }
+                });
+            });
+
+            // Hapus baris listener
+            tbody.querySelectorAll('.btn-delete-row').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const rIdx = parseInt(btn.getAttribute('data-row-index'), 10);
+                    state.rows.splice(rIdx, 1);
+                    renderTable();
+                    showToast('Baris data dihapus.', 'info');
+                });
+            });
+        }
+
+        // ============================================================
+        // EXPORT KE EXCEL (.xlsx) DENGAN STYLING WARNA & CSV
+        // ============================================================
+        function getExportData(rowsSubset = state.rows) {
+            return rowsSubset.map(row => {
+                const ordered = {};
+                state.columns.forEach(col => {
+                    ordered[col] = row[col] ?? '';
+                });
+                return ordered;
+            });
+        }
+
+        function getDuplicateResiSetForRows(rowsSubset) {
+            const counts = {};
+            rowsSubset.forEach(row => {
+                const resi = String(row["RESI"] || "").trim().toUpperCase();
+                if (!resi) return;
+                counts[resi] = (counts[resi] || 0) + 1;
+            });
+            const dupSet = new Set();
+            Object.keys(counts).forEach(resi => {
+                if (counts[resi] > 1) dupSet.add(resi);
+            });
+            return dupSet;
+        }
+
+        function generateAndDownloadExcel(rowsSubset, fileNameWithoutExt) {
+            const data = getExportData(rowsSubset);
+            const dupResiSet = getDuplicateResiSetForRows(rowsSubset);
+            const ws = XLSX.utils.json_to_sheet(data, { header: state.columns });
+
+            const borderStyle = {
+                top: { style: "thin", color: { rgb: "000000" } },
+                bottom: { style: "thin", color: { rgb: "000000" } },
+                left: { style: "thin", color: { rgb: "000000" } },
+                right: { style: "thin", color: { rgb: "000000" } }
+            };
+
+            // Style Header (Biru seperti contoh Excel)
+            state.columns.forEach((col, cIdx) => {
+                const cellAddr = XLSX.utils.encode_cell({ r: 0, c: cIdx });
+                if (!ws[cellAddr]) return;
+                ws[cellAddr].s = {
+                    fill: { fgColor: { rgb: "4F81BD" } },
+                    font: { name: "Calibri", sz: 11, bold: true, color: { rgb: "000000" } },
+                    alignment: { horizontal: "center", vertical: "center" },
+                    border: borderStyle
+                };
+            });
+
+            // Style Data Rows (Kuning #FFF59D untuk resi multi-produk)
+            data.forEach((rowObj, rIdx) => {
+                const resiKey = String(rowObj["RESI"] || "").trim().toUpperCase();
+                const isMulti = resiKey !== "" && dupResiSet.has(resiKey);
+
+                state.columns.forEach((col, cIdx) => {
+                    const cellAddr = XLSX.utils.encode_cell({ r: rIdx + 1, c: cIdx });
+                    if (!ws[cellAddr]) {
+                        ws[cellAddr] = { t: 's', v: '' };
+                    }
+                    ws[cellAddr].s = {
+                        fill: isMulti ? { fgColor: { rgb: "FFF59D" } } : { fgColor: { rgb: "FFFFFF" } },
+                        font: { name: "Calibri", sz: 11, color: { rgb: "000000" } },
+                        alignment: {
+                            horizontal: (col === "TANGGAL" || col === "JUMLAH" || col === "PRODUK") ? "center" : "left",
+                            vertical: "center"
+                        },
+                        border: borderStyle
+                    };
+                });
+            });
+
+            // Atur lebar kolom otomatis agar rapi
+            const colWidths = state.columns.map(col => {
+                let maxLen = col.length;
+                data.forEach(row => {
+                    const valLen = String(row[col] || '').length;
+                    if (valLen > maxLen) maxLen = valLen;
+                });
+                return { wch: Math.min(Math.max(maxLen + 4, 13), 38) };
+            });
+            ws['!cols'] = colWidths;
+
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, "Rekap Resi Mitra");
+            XLSX.writeFile(wb, `${fileNameWithoutExt}.xlsx`);
+        }
+
+        function exportSingleFileToExcel(fileId) {
+            const fileItem = state.files.find(f => f.id === fileId);
+            const subset = state.rows.filter(r => r._fileId === fileId);
+            if (subset.length === 0) {
+                showToast('Tidak ada data hasil scan untuk file ini.', 'warning');
+                return;
+            }
+            const baseName = (fileItem?.name || 'Resi_Mitra').replace(/\.[^/.]+$/, '').trim();
+            generateAndDownloadExcel(subset, baseName);
+            showToast(`Berhasil mengunduh ${baseName}.xlsx (${subset.length} baris)!`, 'success');
+        }
+
+        function exportAllSeparateFiles() {
+            const groups = {};
+            state.rows.forEach(row => {
+                const key = row._fileId || 'manual';
+                if (!groups[key]) {
+                    groups[key] = {
+                        name: row._fileName ? row._fileName.replace(/\.[^/.]+$/, '').trim() : 'Input_Manual',
+                        rows: []
+                    };
+                }
+                groups[key].rows.push(row);
+            });
+
+            const keys = Object.keys(groups);
+            if (keys.length === 0) {
+                showToast('Tidak ada data untuk diekspor.', 'warning');
+                return;
+            }
+
+            keys.forEach((key, idx) => {
+                setTimeout(() => {
+                    generateAndDownloadExcel(groups[key].rows, groups[key].name);
+                }, idx * 350);
+            });
+            showToast(`Mengunduh ${keys.length} file Excel terpisah...`, 'success');
+        }
+
+        function exportToExcel() {
+            if (state.rows.length === 0) {
+                showToast('Tidak ada data untuk diekspor.', 'warning');
+                return;
+            }
+            const dateStr = new Date().toISOString().slice(0, 10);
+            generateAndDownloadExcel(state.rows, `Rekap_Resi_Mitra_Gabungan_${dateStr}`);
+            showToast('File Excel gabungan (.xlsx) berhasil diunduh!', 'success');
+        }
+
+        function exportToCSV() {
+            if (state.rows.length === 0) {
+                showToast('Tidak ada data untuk diekspor.', 'warning');
+                return;
+            }
+            const data = getExportData();
+            const ws = XLSX.utils.json_to_sheet(data, { header: state.columns });
+            const csv = XLSX.utils.sheet_to_csv(ws);
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            const dateStr = new Date().toISOString().slice(0, 10);
+            a.href = url;
+            a.download = `Rekap_Resi_Mitra_${dateStr}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('File CSV berhasil diunduh!', 'success');
+        }
+
+        // ============================================================
+        // MUAT DATA CONTOH (TRY ON)
+        // ============================================================
+        function loadSampleData() {
+            state.rows = [
+                {
+                    "TANGGAL": "21/12/2026",
+                    "MITRA": "NAQONI",
+                    "EKSPEDISI": "SPX",
+                    "RESI": "SPXID06282969855C",
+                    "TOKO": "Abadi Sehat Herbal",
+                    "PRODUK": "PRIMA",
+                    "JUMLAH": "4"
+                },
+                {
+                    "TANGGAL": "22/12/2026",
+                    "MITRA": "NAQONI",
+                    "EKSPEDISI": "J&T Express",
+                    "RESI": "JY2606530587",
+                    "TOKO": "Mister Prima",
+                    "PRODUK": "HRB",
+                    "JUMLAH": "1"
+                },
+                {
+                    "TANGGAL": "22/12/2026",
+                    "MITRA": "NAQONI",
+                    "EKSPEDISI": "J&T Express",
+                    "RESI": "JY2606599999",
+                    "TOKO": "Mister Prima",
+                    "PRODUK": "HRB",
+                    "JUMLAH": "2"
+                },
+                {
+                    "TANGGAL": "22/12/2026",
+                    "MITRA": "NAQONI",
+                    "EKSPEDISI": "J&T Express",
+                    "RESI": "JY2606599999",
+                    "TOKO": "Mister Prima",
+                    "PRODUK": "PRIMA",
+                    "JUMLAH": "1"
+                }
+            ];
+            renderTable();
+            showToast('Data contoh (Try On) dimuat! Baris kuning = 1 resi multi-produk.', 'success');
+        }
+
+        // ============================================================
+        // INISIALISASI EVENT LISTENER
+        // ============================================================
+        document.addEventListener('DOMContentLoaded', () => {
+            lucide.createIcons();
+            renderColumns();
+            renderFiles();
+            renderTable();
+
+            // Tombol Muat Data Contoh (Try On)
+            document.getElementById('btn-load-sample').addEventListener('click', loadSampleData);
+
+            // Dropzone & File Input
+            const dropzone = document.getElementById('dropzone');
+            const fileInput = document.getElementById('file-input');
+
+            dropzone.addEventListener('click', () => fileInput.click());
+            fileInput.addEventListener('change', (e) => {
+                if (e.target.files.length > 0) {
+                    addFiles(e.target.files);
+                    fileInput.value = '';
+                }
+            });
+
+            ['dragenter', 'dragover'].forEach(evtName => {
+                dropzone.addEventListener(evtName, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    dropzone.classList.add('dropzone-active');
+                });
+            });
+
+            ['dragleave', 'drop'].forEach(evtName => {
+                dropzone.addEventListener(evtName, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    dropzone.classList.remove('dropzone-active');
+                });
+            });
+
+            dropzone.addEventListener('drop', (e) => {
+                if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                    addFiles(e.dataTransfer.files);
+                }
+            });
+
+            // Tombol Mulai Scan
+            document.getElementById('btn-start-scan').addEventListener('click', startScanningAll);
+
+            // Tombol Tambah Baris Manual
+            document.getElementById('btn-add-row').addEventListener('click', () => {
+                const newRow = {};
+                state.columns.forEach(col => newRow[col] = '');
+                state.rows.push(newRow);
+                renderTable();
+                showToast('Baris manual baru ditambahkan.', 'info');
+            });
+
+            // Tombol Reset Data Tabel
+            document.getElementById('btn-reset-table').addEventListener('click', async () => {
+                if (state.rows.length === 0) {
+                    showToast('Tabel sudah kosong.', 'info');
+                    return;
+                }
+                const confirmed = await showConfirm(
+                    'Reset Semua Data?',
+                    'Seluruh data hasil ekstraksi di dalam tabel akan dihapus secara permanen.'
+                );
+                if (confirmed) {
+                    state.rows = [];
+                    renderTable();
+                    showToast('Data tabel berhasil dibersihkan.', 'info');
+                }
+            });
+
+            // Tombol Export
+            document.getElementById('btn-export-xlsx').addEventListener('click', exportToExcel);
+            document.getElementById('btn-export-separate').addEventListener('click', exportAllSeparateFiles);
+            document.getElementById('btn-export-csv').addEventListener('click', exportToCSV);
+        });
+    </script>
+</body>
+</html>
